@@ -15,6 +15,7 @@ export default function Layout() {
     { path: '/dashboard', label: '数据概览', icon: '📊' },
     { path: '/concerts', label: '演唱会管理', icon: '🎵' },
     { path: '/orders', label: '订单管理', icon: '📋' },
+    { path: '/reviews', label: '评价管理', icon: '💬' },
   ];
 
   return (

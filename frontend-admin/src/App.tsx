@@ -8,6 +8,7 @@ import ConcertForm from './pages/ConcertForm';
 import ConcertDetail from './pages/ConcertDetail';
 import Orders from './pages/Orders';
 import OrderDetail from './pages/OrderDetail';
+import Reviews from './pages/Reviews';
 
 function AdminRoute({ children }: { children: React.ReactNode }) {
   const { token, user } = useAuthStore();
@@ -30,6 +31,7 @@ function App() {
         <Route path="concerts/:id/edit" element={<ConcertForm />} />
         <Route path="orders" element={<Orders />} />
         <Route path="orders/:id" element={<OrderDetail />} />
+        <Route path="reviews" element={<Reviews />} />
       </Route>
     </Routes>
   );

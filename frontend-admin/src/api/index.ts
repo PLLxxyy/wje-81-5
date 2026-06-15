@@ -50,6 +50,12 @@ export const adminApi = {
     api.post('/admin/orders/refund/batch', { orderIds }),
   getSalesTrend: (params?: { concertId?: number; days?: number }) =>
     api.get('/admin/sales/trend', { params }),
+  getReviews: (params?: { concertId?: number; status?: string; page?: number; limit?: number }) =>
+    api.get('/admin/reviews', { params }),
+  getReview: (id: number) => api.get(`/admin/reviews/${id}`),
+  updateReviewStatus: (id: number, status: string) =>
+    api.put(`/admin/reviews/${id}/status`, { status }),
+  deleteReview: (id: number) => api.delete(`/admin/reviews/${id}`),
 };
 
 export default api;

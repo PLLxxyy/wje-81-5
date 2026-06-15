@@ -38,6 +38,14 @@ export const concertApi = {
   getCities: () => api.get('/concerts/cities'),
   getConcert: (id: number) => api.get(`/concerts/${id}`),
   getSeats: (id: number) => api.get(`/concerts/${id}/seats`),
+  getReviews: (id: number, params?: { page?: number; limit?: number }) =>
+    api.get(`/concerts/${id}/reviews`, { params }),
+  getMyReview: (id: number) => api.get(`/concerts/${id}/reviews/my`),
+  submitReview: (id: number, data: { rating: number; content?: string }) =>
+    api.post(`/concerts/${id}/reviews`, data),
+  updateReview: (id: number, data: { rating: number; content?: string }) =>
+    api.put(`/concerts/${id}/reviews`, data),
+  deleteReview: (id: number) => api.delete(`/concerts/${id}/reviews`),
 };
 
 export const orderApi = {

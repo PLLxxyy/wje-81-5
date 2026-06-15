@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import db from '../database';
 import { authenticateToken, requireAdmin } from '../middleware/auth';
-import { Concert, TicketTier, Seat } from '../types';
+import { Concert, TicketTier, Seat, Review } from '../types';
 
 const router = Router();
 
@@ -209,6 +209,148 @@ router.post('/:id/tiers', authenticateToken, requireAdmin, (req, res) => {
     res.json({ id: tierId, message: '票档创建成功' });
   } catch (error) {
     res.status(500).json({ error: '创建票档失败' });
+  }
+});
+
+router.get('/:id/reviews', (req, res) => {
+  const concertId = parseInt(req.params.id);
+  const { page = '1', limit = '10' } = req.query;
+
+  const countQuery = 'SELECT COUNT(*) as total FROM reviews WHERE concert_id = ? AND status = ?';
+  const { total } = db.prepare(countQuery).get(concertId, 'approved') as { total: number };
+
+  const query = `
+    SELECT r.*, u.username
+    FROM reviews r
+    JOIN users u ON r.user_id = u.id
+    WHERE r.concert_id = ? AND r.status = ?
+    ORDER BY r.created_at DESC
+    LIMIT ? OFFSET ?
+  `;
+  const reviews = db.prepare(query).all(
+    concertId,
+    'approved',
+    parseInt(limit as string),
+    (parseInt(page as string) - 1) * parseInt(limit as string)
+  );
+
+  const avgRating = db.prepare(`
+    SELECT COALESCE(AVG(rating), 0) as avg_rating, COUNT(*) as review_count
+    FROM reviews WHERE concert_id = ? AND status = ?
+  `).get(concertId, 'approved') as { avg_rating: number; review_count: number };
+
+  res.json({
+    reviews,
+    total,
+    avgRating: Number(avgRating.avg_rating.toFixed(1)),
+    reviewCount: avgRating.review_count,
+    page: parseInt(page as string),
+    limit: parseInt(limit as string)
+  });
+});
+
+router.get('/:id/reviews/my', authenticateToken, (req, res) => {
+  const concertId = parseInt(req.params.id);
+  const userId = req.user!.userId;
+
+  const review = db.prepare(`
+    SELECT r.*, u.username
+    FROM reviews r
+    JOIN users u ON r.user_id = u.id
+    WHERE r.concert_id = ? AND r.user_id = ?
+  `).get(concertId, userId);
+
+  res.json({ review: review || null });
+});
+
+router.post('/:id/reviews', authenticateToken, (req, res) => {
+  const concertId = parseInt(req.params.id);
+  const userId = req.user!.userId;
+  const { rating, content } = req.body;
+
+  if (!rating || rating < 1 || rating > 5) {
+    return res.status(400).json({ error: '评分必须在1-5之间' });
+  }
+
+  const concert = db.prepare('SELECT * FROM concerts WHERE id = ?').get(concertId) as Concert;
+  if (!concert) {
+    return res.status(404).json({ error: '演唱会不存在' });
+  }
+
+  if (concert.status !== 'completed') {
+    return res.status(400).json({ error: '只能对已结束的演出进行评价' });
+  }
+
+  const hasOrder = db.prepare(`
+    SELECT COUNT(*) as count FROM orders 
+    WHERE user_id = ? AND concert_id = ? AND status = 'paid'
+  `).get(userId, concertId) as { count: number };
+  if (hasOrder.count === 0) {
+    return res.status(400).json({ error: '只有购买过该场次门票的用户才能评价' });
+  }
+
+  const existingReview = db.prepare(`
+    SELECT COUNT(*) as count FROM reviews WHERE user_id = ? AND concert_id = ?
+  `).get(userId, concertId) as { count: number };
+  if (existingReview.count > 0) {
+    return res.status(400).json({ error: '您已经对该演出进行过评价' });
+  }
+
+  try {
+    const result = db.prepare(`
+      INSERT INTO reviews (user_id, concert_id, rating, content)
+      VALUES (?, ?, ?, ?)
+    `).run(userId, concertId, rating, content || null);
+
+    res.json({ 
+      id: result.lastInsertRowid, 
+      message: '评价提交成功' 
+    });
+  } catch (error) {
+    res.status(500).json({ error: '提交评价失败' });
+  }
+});
+
+router.put('/:id/reviews', authenticateToken, (req, res) => {
+  const concertId = parseInt(req.params.id);
+  const userId = req.user!.userId;
+  const { rating, content } = req.body;
+
+  if (!rating || rating < 1 || rating > 5) {
+    return res.status(400).json({ error: '评分必须在1-5之间' });
+  }
+
+  const review = db.prepare('SELECT * FROM reviews WHERE concert_id = ? AND user_id = ?').get(concertId, userId) as Review;
+  if (!review) {
+    return res.status(404).json({ error: '评价不存在' });
+  }
+
+  try {
+    db.prepare(`
+      UPDATE reviews SET rating = ?, content = ?
+      WHERE concert_id = ? AND user_id = ?
+    `).run(rating, content || null, concertId, userId);
+
+    res.json({ message: '评价更新成功' });
+  } catch (error) {
+    res.status(500).json({ error: '更新评价失败' });
+  }
+});
+
+router.delete('/:id/reviews', authenticateToken, (req, res) => {
+  const concertId = parseInt(req.params.id);
+  const userId = req.user!.userId;
+
+  const review = db.prepare('SELECT * FROM reviews WHERE concert_id = ? AND user_id = ?').get(concertId, userId) as Review;
+  if (!review) {
+    return res.status(404).json({ error: '评价不存在' });
+  }
+
+  try {
+    db.prepare('DELETE FROM reviews WHERE concert_id = ? AND user_id = ?').run(concertId, userId);
+    res.json({ message: '评价删除成功' });
+  } catch (error) {
+    res.status(500).json({ error: '删除评价失败' });
   }
 });
 

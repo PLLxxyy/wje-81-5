@@ -69,6 +69,16 @@ export interface OrderItem {
   qr_code?: string;
 }
 
+export interface Review {
+  id: number;
+  user_id: number;
+  concert_id: number;
+  rating: number;
+  content?: string;
+  status: 'pending' | 'approved' | 'rejected';
+  created_at: string;
+}
+
 export interface JWTPayload {
   userId: number;
   username: string;

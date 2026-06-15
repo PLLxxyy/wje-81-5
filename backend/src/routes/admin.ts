@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import db from '../database';
 import { authenticateToken, requireAdmin } from '../middleware/auth';
-import { Order, OrderItem, TicketTier } from '../types';
+import { Order, OrderItem, TicketTier, Review } from '../types';
 
 const router = Router();
 
@@ -251,6 +251,101 @@ router.get('/sales/trend', authenticateToken, requireAdmin, (req, res) => {
   const trend = db.prepare(query).all(...params);
 
   res.json({ trend });
+});
+
+router.get('/reviews', authenticateToken, requireAdmin, (req, res) => {
+  const { concertId, status, page = '1', limit = '20' } = req.query;
+  
+  let query = `
+    SELECT r.*, c.title, c.artist, u.username
+    FROM reviews r
+    JOIN concerts c ON r.concert_id = c.id
+    JOIN users u ON r.user_id = u.id
+    WHERE 1=1
+  `;
+  const params: any[] = [];
+
+  if (concertId) {
+    query += ' AND r.concert_id = ?';
+    params.push(parseInt(concertId as string));
+  }
+  if (status) {
+    query += ' AND r.status = ?';
+    params.push(status);
+  }
+
+  const countQuery = query.replace(
+    'SELECT r.*, c.title, c.artist, u.username', 
+    'SELECT COUNT(*) as total'
+  );
+  const { total } = db.prepare(countQuery).get(...params) as { total: number };
+
+  query += ' ORDER BY r.created_at DESC LIMIT ? OFFSET ?';
+  params.push(parseInt(limit as string), (parseInt(page as string) - 1) * parseInt(limit as string));
+
+  const reviews = db.prepare(query).all(...params);
+
+  res.json({
+    reviews,
+    total,
+    page: parseInt(page as string),
+    limit: parseInt(limit as string)
+  });
+});
+
+router.get('/reviews/:id', authenticateToken, requireAdmin, (req, res) => {
+  const reviewId = parseInt(req.params.id);
+
+  const review = db.prepare(`
+    SELECT r.*, c.title, c.artist, u.username, u.email
+    FROM reviews r
+    JOIN concerts c ON r.concert_id = c.id
+    JOIN users u ON r.user_id = u.id
+    WHERE r.id = ?
+  `).get(reviewId);
+
+  if (!review) {
+    return res.status(404).json({ error: '评价不存在' });
+  }
+
+  res.json({ review });
+});
+
+router.put('/reviews/:id/status', authenticateToken, requireAdmin, (req, res) => {
+  const reviewId = parseInt(req.params.id);
+  const { status } = req.body;
+
+  if (!['pending', 'approved', 'rejected'].includes(status)) {
+    return res.status(400).json({ error: '无效的状态值' });
+  }
+
+  const review = db.prepare('SELECT * FROM reviews WHERE id = ?').get(reviewId) as Review;
+  if (!review) {
+    return res.status(404).json({ error: '评价不存在' });
+  }
+
+  try {
+    db.prepare('UPDATE reviews SET status = ? WHERE id = ?').run(status, reviewId);
+    res.json({ message: '评价状态更新成功' });
+  } catch (error) {
+    res.status(500).json({ error: '更新评价状态失败' });
+  }
+});
+
+router.delete('/reviews/:id', authenticateToken, requireAdmin, (req, res) => {
+  const reviewId = parseInt(req.params.id);
+
+  const review = db.prepare('SELECT * FROM reviews WHERE id = ?').get(reviewId) as Review;
+  if (!review) {
+    return res.status(404).json({ error: '评价不存在' });
+  }
+
+  try {
+    db.prepare('DELETE FROM reviews WHERE id = ?').run(reviewId);
+    res.json({ message: '评价删除成功' });
+  } catch (error) {
+    res.status(500).json({ error: '删除评价失败' });
+  }
 });
 
 export default router;

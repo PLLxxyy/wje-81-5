@@ -94,9 +94,24 @@ export function initDatabase() {
     CREATE INDEX IF NOT EXISTS idx_concerts_artist ON concerts(artist);
     CREATE INDEX IF NOT EXISTS idx_concerts_city ON concerts(city);
     CREATE INDEX IF NOT EXISTS idx_concerts_date ON concerts(date);
+    CREATE TABLE IF NOT EXISTS reviews (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL,
+      concert_id INTEGER NOT NULL,
+      rating INTEGER NOT NULL,
+      content TEXT,
+      status TEXT DEFAULT 'approved',
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      FOREIGN KEY (user_id) REFERENCES users(id),
+      FOREIGN KEY (concert_id) REFERENCES concerts(id),
+      UNIQUE(user_id, concert_id)
+    );
+
     CREATE INDEX IF NOT EXISTS idx_seats_concert ON seats(concert_id);
     CREATE INDEX IF NOT EXISTS idx_orders_user ON orders(user_id);
     CREATE INDEX IF NOT EXISTS idx_orders_concert ON orders(concert_id);
+    CREATE INDEX IF NOT EXISTS idx_reviews_concert ON reviews(concert_id);
+    CREATE INDEX IF NOT EXISTS idx_reviews_user ON reviews(user_id);
   `);
 
   const adminCheck = db.prepare('SELECT COUNT(*) as count FROM users WHERE role = ?').get('admin');
